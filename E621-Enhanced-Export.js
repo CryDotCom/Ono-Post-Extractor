@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         E621/Floofgens Enhanced Export Tools
 // @namespace    https://github.com/CryDotCom/Ono-Post-Extractor
-// @version      2.0
+// @version      2.1
 // @description  Adds enhanced export functionality (Tags, File, JSON) to e621.net and floofgens.net posts with native button styling.
 // @author       Onocom & AI Assistant
 // @match        https://e621.net/posts/*
@@ -47,7 +47,7 @@
     }
 
     function formatTag(tag) { return tag.replace(/_/g, ' '); }
-    function formatTagEscaped(tag) { return formatTag(tag).replace(/\(/g, '\\(').replace(/\)/g, '\\)'); }
+    function formatTagForClipboard(tag) { return formatTag(tag).replace(/\(/g, '\\(').replace(/\)/g, '\\)'); }
 
     function downloadFileViaGM(url, filename) {
         GM_xmlhttpRequest({
@@ -140,15 +140,15 @@
             }
 
             if (orderedTags.length === 0) { alert('No tags found.'); return; }
-            const formattedOutput = orderedTags.map(formatTagEscaped).join(', ');
-            const choice = confirm(`Found ${orderedTags.length} tags (artists first).\n\nOK: Copy to clipboard\nCancel: Download .txt file`);
+            const choice = confirm(`Found ${orderedTags.length} tags (artists first).\n\nOK: Copy to clipboard (escaped brackets for prompting)\nCancel: Download .txt file (unescaped for training)`);
             if (choice) {
+                const clipboardText = orderedTags.map(formatTagForClipboard).join(', ');
                 try {
-                    await navigator.clipboard.writeText(formattedOutput);
+                    await navigator.clipboard.writeText(clipboardText);
                     alert(`${orderedTags.length} tags copied!`);
                 } catch {
                     const textArea = document.createElement("textarea");
-                    textArea.value = formattedOutput;
+                    textArea.value = clipboardText;
                     textArea.style.position = "fixed"; textArea.style.opacity = "0";
                     document.body.appendChild(textArea); textArea.focus(); textArea.select();
                     try {
@@ -158,8 +158,9 @@
                     document.body.removeChild(textArea);
                 }
             } else {
+                const fileContent = orderedTags.map(formatTag).join(', ');
                 const filename = `${sitePrefix}_${postId}.txt`;
-                downloadFileFromString(formattedOutput, filename, 'text/plain;charset=utf-8');
+                downloadFileFromString(fileContent, filename, 'text/plain;charset=utf-8');
             }
         } catch (error) { alert(`Tag Export Error: ${error.message}`); }
     }
