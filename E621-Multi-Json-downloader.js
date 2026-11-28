@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         E621/Floofgens Thumbnail Multi-Selector & JSON Exporter
 // @namespace    https://github.com/CryDotCom/Ono-Post-Extractor
-// @version      1.0
-// @description  Toggleable selection mode with a floating bar to multi-select thumbnails and download individual JSON files using minimal API requests.
+// @version      1.5
+// @description  Toggleable selection mode with a floating bar to multi-select thumbnails and download JSON files individually or as a single ZIP.
 // @updateURL    https://raw.githubusercontent.com/CryDotCom/Ono-Post-Extractor/master/E621-Multi-Json-downloader.js
 // @downloadURL  https://raw.githubusercontent.com/CryDotCom/Ono-Post-Extractor/master/E621-Multi-Json-downloader.js
 // @author       Onocom & AI Assistant
@@ -27,9 +27,13 @@
         ? 'e621'
         : (hostname.includes('floofgens') ? 'floofgens' : 'unknown');
 
+    const LS_ZIP_MODE_KEY = 'e6_multi_select_zip_mode';
+
     let selectMode = false;
+    let saveAsZip = localStorage.getItem(LS_ZIP_MODE_KEY) === '1';
     let isDownloading = false;
     let lastClickedId = null;
+
     const selectedIds = new Set();
     const postCache = new Map();
     const fetchedBulkUrls = new Set();
@@ -80,6 +84,10 @@
             background: #16a34a;
             border-color: #22c55e;
             box-shadow: 0 0 10px rgba(34, 197, 94, 0.45);
+        }
+        #e6-select-bar #e6-zip-toggle-btn.active {
+            background: #b45309;
+            border-color: #f59e0b;
         }
         #e6-select-bar #e6-download-json-btn {
             background: #1d4ed8;
@@ -161,6 +169,7 @@
         <span id="e6-select-count">0 selected</span>
         <button type="button" id="e6-select-all-btn" class="e6-bar-btn" title="Select all visible thumbnails on this page">Select All</button>
         <button type="button" id="e6-clear-select-btn" class="e6-bar-btn" title="Clear all selections" disabled>Clear</button>
+        <button type="button" id="e6-zip-toggle-btn" class="e6-bar-btn" title="Toggle bundling selected JSON files into a single ZIP">ZIP: OFF</button>
         <button type="button" id="e6-download-json-btn" class="e6-bar-btn" title="Download JSON files for selected thumbnails" disabled>Download JSON (0)</button>
     `;
     document.body.appendChild(bar);
@@ -169,6 +178,7 @@
     const countLabel = bar.querySelector('#e6-select-count');
     const selectAllBtn = bar.querySelector('#e6-select-all-btn');
     const clearBtn = bar.querySelector('#e6-clear-select-btn');
+    const zipToggleBtn = bar.querySelector('#e6-zip-toggle-btn');
     const downloadBtn = bar.querySelector('#e6-download-json-btn');
 
     function updateBarUI() {
@@ -177,12 +187,19 @@
         toggleBtn.classList.toggle('active', selectMode);
         document.body.classList.toggle('e6-select-mode-active', selectMode);
 
+        zipToggleBtn.textContent = saveAsZip ? 'ZIP: ON' : 'ZIP: OFF';
+        zipToggleBtn.classList.toggle('active', saveAsZip);
+
         countLabel.textContent = `${count} selected`;
         clearBtn.disabled = count === 0 || isDownloading;
         selectAllBtn.disabled = isDownloading;
+        zipToggleBtn.disabled = isDownloading;
         downloadBtn.disabled = count === 0 || isDownloading;
+
         if (!isDownloading) {
-            downloadBtn.textContent = `Download JSON (${count})`;
+            downloadBtn.textContent = saveAsZip
+                ? `Download ZIP (${count})`
+                : `Download JSON (${count})`;
         }
     }
 
@@ -247,7 +264,6 @@
     document.addEventListener('click', (e) => {
         if (!selectMode) return;
         if (e.target.closest('#e6-select-bar')) return;
-        // Let Ctrl+Click / Cmd+Click / non-left-clicks behave normally
         if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return;
 
         const article = e.target.closest('article.thumbnail');
@@ -268,6 +284,13 @@
 
     toggleBtn.addEventListener('click', () => {
         selectMode = !selectMode;
+        updateBarUI();
+    });
+
+    zipToggleBtn.addEventListener('click', () => {
+        if (isDownloading) return;
+        saveAsZip = !saveAsZip;
+        localStorage.setItem(LS_ZIP_MODE_KEY, saveAsZip ? '1' : '0');
         updateBarUI();
     });
 
@@ -317,7 +340,7 @@
                     if (res.status === 200) {
                         try {
                             resolve(JSON.parse(res.responseText));
-                        } catch (e) {
+                        } catch {
                             reject(new Error('Failed to parse JSON response'));
                         }
                     } else {
@@ -349,7 +372,6 @@
     }
 
     async function fetchMissingPostsBatched(missingIds) {
-        // Batch missing IDs using e621's id:1,2,3 search syntax to minimize requests
         const chunkSize = 75;
         for (let i = 0; i < missingIds.length; i += chunkSize) {
             const chunk = missingIds.slice(i, i + chunkSize);
@@ -363,7 +385,6 @@
             }
         }
 
-        // Last-resort fallback for any individual post not returned by search (e.g. deleted/restricted)
         const stillMissing = missingIds.filter(id => !postCache.has(id));
         for (const id of stillMissing) {
             try {
@@ -378,9 +399,129 @@
         }
     }
 
-    function downloadJsonObject(postObj, filename) {
-        const jsonString = JSON.stringify(postObj, null, 2);
-        const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+    // --- Self-Contained ZIP Builder (Store / Method 0, UTF-8 filenames) ---
+    const CRC_TABLE = (() => {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let j = 0; j < 8; j++) {
+                c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            table[i] = c >>> 0;
+        }
+        return table;
+    })();
+
+    function crc32(bytes) {
+        let crc = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) {
+            crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function createZipBlob(files) {
+        const encoder = new TextEncoder();
+        const now = new Date();
+        const dosTime = ((now.getHours() & 0x1F) << 11) | ((now.getMinutes() & 0x3F) << 5) | ((now.getSeconds() >> 1) & 0x1F);
+        const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7F) << 9) | (((now.getMonth() + 1) & 0x0F) << 5) | (now.getDate() & 0x1F);
+
+        const localChunks = [];
+        const centralChunks = [];
+        let offset = 0;
+        let centralSize = 0;
+
+        for (const file of files) {
+            const nameBytes = encoder.encode(file.name);
+            const dataBytes = encoder.encode(file.content);
+            const crc = crc32(dataBytes);
+            const size = dataBytes.length;
+
+            const localHeader = new Uint8Array(30 + nameBytes.length);
+            const lv = new DataView(localHeader.buffer);
+            lv.setUint32(0, 0x04034b50, true);
+            lv.setUint16(4, 20, true);
+            lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+            lv.setUint16(8, 0, true);      // Store (no compression)
+            lv.setUint16(10, dosTime, true);
+            lv.setUint16(12, dosDate, true);
+            lv.setUint32(14, crc, true);
+            lv.setUint32(18, size, true);
+            lv.setUint32(22, size, true);
+            lv.setUint16(26, nameBytes.length, true);
+            lv.setUint16(28, 0, true);
+            localHeader.set(nameBytes, 30);
+
+            localChunks.push(localHeader, dataBytes);
+
+            const centralHeader = new Uint8Array(46 + nameBytes.length);
+            const cv = new DataView(centralHeader.buffer);
+            cv.setUint32(0, 0x02014b50, true);
+            cv.setUint16(4, 20, true);
+            cv.setUint16(6, 20, true);
+            cv.setUint16(8, 0x0800, true);
+            cv.setUint16(10, 0, true);
+            cv.setUint16(12, dosTime, true);
+            cv.setUint16(14, dosDate, true);
+            cv.setUint32(16, crc, true);
+            cv.setUint32(20, size, true);
+            cv.setUint32(24, size, true);
+            cv.setUint16(28, nameBytes.length, true);
+            cv.setUint16(30, 0, true);
+            cv.setUint16(32, 0, true);
+            cv.setUint16(34, 0, true);
+            cv.setUint16(36, 0, true);
+            cv.setUint32(38, 0, true);
+            cv.setUint32(42, offset, true);
+            centralHeader.set(nameBytes, 46);
+
+            centralChunks.push(centralHeader);
+
+            offset += localHeader.length + size;
+            centralSize += centralHeader.length;
+        }
+
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, files.length, true);
+        ev.setUint16(10, files.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localChunks, ...centralChunks, eocd], { type: 'application/zip' });
+    }
+
+    function buildZipFilename(fileCount) {
+        const urlObj = new URL(window.location.href);
+        const rawTags = urlObj.searchParams.get('tags');
+        const sectionMatch = urlObj.pathname.match(/^\/(posts|popular|favorites)/);
+        const fallbackSection = sectionMatch ? sectionMatch[1] : 'posts';
+
+        let contextPart = rawTags
+            ? rawTags
+                .replace(/[\\/:*?"<>|\s]+/g, '_')
+                .replace(/_+/g, '_')
+                .replace(/^_+|_+$/g, '')
+                .slice(0, 40)
+                .replace(/_+$/g, '')
+            : '';
+
+        if (!contextPart) {
+            contextPart = fallbackSection;
+        }
+
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+
+        return `${siteName}_${contextPart}_${fileCount}posts_${stamp}.zip`;
+    }
+
+    function triggerBlobDownload(blob, filename) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -389,7 +530,13 @@
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 2500);
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+    }
+
+    function downloadJsonObject(postObj, filename) {
+        const jsonString = JSON.stringify(postObj, null, 2);
+        const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
+        triggerBlobDownload(blob, filename);
     }
 
     const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -401,7 +548,7 @@
         updateBarUI();
 
         const targetIds = Array.from(selectedIds);
-        let failedIds = [];
+        const failedIds = [];
 
         try {
             downloadBtn.textContent = 'Fetching search data...';
@@ -421,24 +568,50 @@
                 await fetchMissingPostsBatched(missing);
             }
 
-            let downloadedCount = 0;
-            for (let i = 0; i < targetIds.length; i++) {
-                const id = targetIds[i];
-                const post = postCache.get(id);
-                if (!post) {
-                    failedIds.push(id);
-                    continue;
+            if (saveAsZip) {
+                const zipEntries = [];
+                for (const id of targetIds) {
+                    const post = postCache.get(id);
+                    if (!post) {
+                        failedIds.push(id);
+                        continue;
+                    }
+                    zipEntries.push({
+                        name: `${siteName}_${id}.json`,
+                        content: JSON.stringify(post, null, 2)
+                    });
                 }
-                downloadBtn.textContent = `Downloading ${i + 1}/${targetIds.length}...`;
-                downloadJsonObject(post, `${siteName}_${id}.json`);
-                downloadedCount++;
-                if (i < targetIds.length - 1) {
-                    await sleep(180); // Small stagger so browsers don't block rapid downloads
-                }
-            }
 
-            if (failedIds.length > 0) {
-                alert(`Downloaded ${downloadedCount} JSON file(s).\nFailed to fetch ${failedIds.length} post(s): ${failedIds.join(', ')}`);
+                if (zipEntries.length > 0) {
+                    downloadBtn.textContent = `Packing ${zipEntries.length} JSONs...`;
+                    const zipBlob = createZipBlob(zipEntries);
+                    const zipName = buildZipFilename(zipEntries.length);
+                    triggerBlobDownload(zipBlob, zipName);
+                }
+
+                if (failedIds.length > 0) {
+                    alert(`Packed ${zipEntries.length} JSON file(s) into ZIP.\nFailed to fetch ${failedIds.length} post(s): ${failedIds.join(', ')}`);
+                }
+            } else {
+                let downloadedCount = 0;
+                for (let i = 0; i < targetIds.length; i++) {
+                    const id = targetIds[i];
+                    const post = postCache.get(id);
+                    if (!post) {
+                        failedIds.push(id);
+                        continue;
+                    }
+                    downloadBtn.textContent = `Downloading ${i + 1}/${targetIds.length}...`;
+                    downloadJsonObject(post, `${siteName}_${id}.json`);
+                    downloadedCount++;
+                    if (i < targetIds.length - 1) {
+                        await sleep(180);
+                    }
+                }
+
+                if (failedIds.length > 0) {
+                    alert(`Downloaded ${downloadedCount} JSON file(s).\nFailed to fetch ${failedIds.length} post(s): ${failedIds.join(', ')}`);
+                }
             }
         } catch (err) {
             alert(`Export error: ${err.message}`);
@@ -447,6 +620,12 @@
             isDownloading = false;
             updateBarUI();
         }
+    });
+
+    // Keep ZIP toggle synced if changed in another tab
+    window.addEventListener('focus', () => {
+        saveAsZip = localStorage.getItem(LS_ZIP_MODE_KEY) === '1';
+        updateBarUI();
     });
 
     // Keep visuals synced if thumbnails load dynamically
