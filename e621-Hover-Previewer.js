@@ -1,19 +1,23 @@
 // ==UserScript==
 // @name         e621/Floofgens Hover Zoom Previewer+
 // @namespace    https://github.com/CryDotCom/Ono-Post-Extractor
-// @version      18.0
+// @version      18.1
 // @description  Hover zoom previewer for e621.net and floofgens.net (API v2 + extended tags/JSON, draggable & resizable preview window).
 // @match        https://e621.net/posts*
 // @match        https://floofgens.net/posts*
+// @match        https://blep.art/posts*
 // @updateURL    https://raw.githubusercontent.com/CryDotCom/Ono-Post-Extractor/master/e621-Hover-Previewer.js
 // @downloadURL  https://raw.githubusercontent.com/CryDotCom/Ono-Post-Extractor/master/e621-Hover-Previewer.js
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addStyle
 // @connect      e621.net
 // @connect      floofgens.net
+// @connect      blep.art
 // @connect      static1.e621.net
 // @connect      static1.floofgens.net
+// @connect      static1.blep.art
 // @connect      static.floofgens.net
+// @connect      static.blep.art
 // @connect      *
 // @require      https://cdn.jsdelivr.net/npm/interactjs/dist/interact.min.js
 // @run-at       document-idle
