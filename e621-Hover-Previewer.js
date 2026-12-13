@@ -32,7 +32,9 @@
         const hostname = window.location.hostname;
         const siteName = hostname.includes('e621')
             ? 'e621'
-            : (hostname.includes('floofgens') ? 'floofgens' : 'unknown');
+            : (hostname.includes('floofgens')
+                ? 'floofgens'
+                : (hostname.includes('blep') ? 'blep' : 'unknown'));
 
         const postCache = new Map();
         const hoverDelay = 3000;
