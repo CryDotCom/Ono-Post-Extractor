@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         E621/Floofgens Thumbnail Multi-Selector & JSON Exporter
 // @namespace    https://github.com/CryDotCom/Ono-Post-Extractor
-// @version      1.5
+// @version      1.6
 // @description  Toggleable selection mode with a floating bar to multi-select thumbnails and download JSON files individually or as a single ZIP.
 // @updateURL    https://raw.githubusercontent.com/CryDotCom/Ono-Post-Extractor/master/E621-Multi-Json-downloader.js
 // @downloadURL  https://raw.githubusercontent.com/CryDotCom/Ono-Post-Extractor/master/E621-Multi-Json-downloader.js
@@ -12,10 +12,14 @@
 // @match        https://floofgens.net/popular*
 // @match        https://e621.net/favorites*
 // @match        https://floofgens.net/favorites*
+// @match        https://blep.art/posts*
+// @match        https://blep.art/popular*
+// @match        https://blep.art/favorites*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_addStyle
 // @connect      e621.net
 // @connect      floofgens.net
+// @connect      blep.art
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -25,7 +29,9 @@
     const hostname = window.location.hostname;
     const siteName = hostname.includes('e621')
         ? 'e621'
-        : (hostname.includes('floofgens') ? 'floofgens' : 'unknown');
+        : (hostname.includes('floofgens')
+            ? 'floofgens'
+            : (hostname.includes('blep') ? 'blep' : 'unknown'));
 
     const LS_ZIP_MODE_KEY = 'e6_multi_select_zip_mode';
 
