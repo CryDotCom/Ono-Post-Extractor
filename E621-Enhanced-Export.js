@@ -1,11 +1,12 @@
 // ==UserScript==
-// @name         E621/Floofgens Enhanced Export Tools
+// @name         E621/Floofgens/blep Enhanced Export Tools
 // @namespace    https://github.com/CryDotCom/Ono-Post-Extractor
-// @version      2.1
-// @description  Adds enhanced export functionality (Tags, File, JSON) to e621.net and floofgens.net posts with native button styling.
+// @version      2.2
+// @description  Adds enhanced export functionality (Tags, File, JSON) to e621.net,floofgens.net,blep.art posts with native button styling.
 // @author       Onocom & AI Assistant
 // @match        https://e621.net/posts/*
 // @match        https://floofgens.net/posts/*
+// @match        https://blep.art/posts/*
 // @updateURL    https://raw.githubusercontent.com/CryDotCom/Ono-Post-Extractor/master/E621-Enhanced-Export.js
 // @downloadURL  https://raw.githubusercontent.com/CryDotCom/Ono-Post-Extractor/master/E621-Enhanced-Export.js
 // @grant        GM_xmlhttpRequest
@@ -15,6 +16,9 @@
 // @connect      static1.e621.net
 // @connect      static1.floofgens.net
 // @connect      static.floofgens.net
+// @connect      blep.art
+// @connect      static1.blep.art
+// @connect      static.blep.art
 // @connect      *
 // @run-at       document-idle
 // ==/UserScript==
@@ -43,6 +47,7 @@
         const hostname = window.location.hostname;
         if (hostname.includes('e621')) return 'e621';
         if (hostname.includes('floofgens')) return 'floofgens';
+        if (hostname.includes('blep')) return 'blep';
         return 'unknown';
     }
 
