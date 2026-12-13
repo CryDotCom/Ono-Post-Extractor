@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         e621/Floofgens Hover Zoom Previewer+
 // @namespace    https://github.com/CryDotCom/Ono-Post-Extractor
-// @version      18.1
+// @version      18.2
 // @description  Hover zoom previewer for e621.net and floofgens.net (API v2 + extended tags/JSON, draggable & resizable preview window).
 // @match        https://e621.net/posts*
 // @match        https://floofgens.net/posts*
