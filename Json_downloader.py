@@ -5,7 +5,7 @@ import time
 import requests
 from tqdm import tqdm
 
-USER_AGENT = "E621-Json-Downloader-Updater/2.1 (local script)"
+USER_AGENT = "E621-Json-Downloader-Updater/2.2 (local script)"
 
 
 def ask_question(question):
@@ -46,7 +46,7 @@ def get_user_input():
 
     default_site = "e621.net"
     if update_jsons or process_media:
-        site_input = input("Default site if not detectable from filename/JSON (e621.net / floofgens.net) [e621.net]: ").strip().lower()
+        site_input = input("Default site if not detectable from filename/JSON (e621.net / floofgens.net / blep.art) [e621.net]: ").strip().lower()
         if site_input:
             default_site = site_input.replace("https://", "").replace("http://", "").strip("/")
 
@@ -181,6 +181,8 @@ def detect_site_for_post(json_file, post, default_site):
         return "floofgens.net"
     if filename.startswith("e621_"):
         return "e621.net"
+    if filename.startswith(("blep_", "blepart_")):
+        return "blep.art"
 
     candidate_urls = []
     file_url, _ = extract_file_info(post)
@@ -205,6 +207,8 @@ def detect_site_for_post(json_file, post, default_site):
             return "floofgens.net"
         if "e621.net" in lower_url:
             return "e621.net"
+        if "blep.art" in lower_url:
+            return "blep.art"
 
     return default_site
 
@@ -215,6 +219,8 @@ def site_to_prefix(site):
         return "e621"
     if "floofgens" in lower_site:
         return "floofgens"
+    if "blep" in lower_site:
+        return "blep"
     return lower_site.split(".")[0] or "unknown"
 
 
